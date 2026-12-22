@@ -1,27 +1,26 @@
-# nipox
+# kozev
 
-nipox exists because extra fields on archives kept going wrong in our scripts.
+kozev is a Python utility that inspects geographic coordinates for lonlat order issues and returns a precise exit code.
 
-Extra fields checks for archives (python, single file, no dependencies)
+kozev - lonlat order for geographic coordinates, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about extra fields
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/nipox/releases) and [wiki](https://github.com/tahuq/nipox/wiki)
-
-## The problem
-
-What goes wrong in practice: tar stores Unix permissions and owners that zip usually does not; and separately, timestamps in zip have two-second resolution and no time zone.
-
-## Quick start
+## Getting it
 
 ```sh
-python -m nipox sample.zip
+pip install git+https://github.com/gomyx/kozev
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Running it
+
+```sh
+python -m kozev sample.geo
 ```
 
 From code:
@@ -29,69 +28,71 @@ From code:
 ```python
 from main import run
 
-code = run(["--apply", "sample.zip"])
+code = run(["--fail-fast", "sample.geo"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## Checks
-
-- ZIP file names have no fixed encoding unless the UTF-8 flag is set.
-- A small archive can expand to a huge size (decompression bombs).
-- Entries with ../ in the name can write outside the target directory (zip slip).
-
-## Setup
-
-```sh
-pip install git+https://github.com/tahuq/nipox
-```
-
-Zero dependencies; requires Python 3.10 or newer.
-
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--first N` | check only the first N entrys |
-| `--stop` | halt after the first failing check |
-| `--no-output` | only the exit status matters |
-| `--apply` | write fixes to a new file |
+| `--fail-fast` | stop at the first finding |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--silent` | suppress output; rely on the exit code |
 
-## Not supported
+## Motivation
 
-Regional variants are recognised but not normalised.
+Background. Degrees-minutes-seconds strings use several symbol conventions. On top of that, distance on a sphere is not Euclidean; haversine is the usual approximation.
 
-## Reporting issues
+## What it catches
 
-Pull requests should add a test that fails before the fix.
+- GeoJSON puts longitude before latitude, the reverse of most maps.
+- WGS84 and web mercator coordinates look alike but are not interchangeable.
+- Polygons that cross the antimeridian need special handling.
+- Ring winding order matters in GeoJSON RFC 7946.
 
-## Reference
+## Questions
 
-Tar stores Unix permissions and owners that zip usually does not. Timestamps in zip have two-second resolution and no time zone. ZIP file names have no fixed encoding unless the UTF-8 flag is set. A small archive can expand to a huge size (decompression bombs). Entries with ../ in the name can write outside the target directory (zip slip). The central directory at the end of a zip is the authoritative index.
+**Will it modify my geographic coordinates?**
+No. `--write` creates a separate file and leaves the original alone.
 
-## Example run
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
+
+**How big can inputs be?**
+Inputs are processed point by point, so size is bounded by disk, not memory.
+
+
+## Helping out
+
+If it mis-reports something, attach the input; that is all I need.
+
+## Notes on geographic coordinates
+
+Degrees-minutes-seconds strings use several symbol conventions. Distance on a sphere is not Euclidean; haversine is the usual approximation. GeoJSON puts longitude before latitude, the reverse of most maps. WGS84 and web mercator coordinates look alike but are not interchangeable. Polygons that cross the antimeridian need special handling. Ring winding order matters in GeoJSON RFC 7946.
+
+## Sample output
 
 ```
-[OK] nipox entry=1 tar stores Unix permissions and owners that zip usually does
-[FIXABLE] nipox entry=2 timestamps in zip have two-second resolution and no time zon
-[FIXABLE] nipox entry=3 ZIP file names have no fixed encoding unless the UTF-8 flag 
-[FIXABLE] nipox entry=4 a small archive can expand to a huge size (decompression bom
-[WARN] nipox entry=5 entries with ../ in the name can write outside the target di
+kozev [note] point #1: degrees-minutes-seconds strings use several symbol conventio
+kozev [note] point #2: distance on a sphere is not Euclidean; haversine is the usua
+kozev [repair] point #3: GeoJSON puts longitude before latitude, the reverse of most 
+kozev [pass] point #4: WGS84 and web mercator coordinates look alike but are not in
+kozev [note] point #5: polygons that cross the antimeridian need special handling
+kozev [repair] point #6: ring winding order matters in GeoJSON RFC 7946
+kozev [note] point #7: degrees-minutes-seconds strings use several symbol conventio
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Stable ordering of results. Unclear input is flagged rather than interpreted. Results on stdout, errors on stderr.
+Ambiguity is reported, never guessed. Findings go to stdout, diagnostics to stderr. Strict by default, with flags to loosen.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
-
-## Scope
-
-nipox only handles extra fields for archives. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+- main: work in progress.
